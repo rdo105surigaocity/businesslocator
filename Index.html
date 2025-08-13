@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taxpayer Search</title>
+    <!-- Use Tailwind CSS for a clean, modern, and responsive design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Light gray background */
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white p-6 md:p-8 rounded-xl shadow-lg">
+        <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-6">Taxpayer Location Finder</h1>
+        <p class="text-center text-gray-600 mb-8">
+            Search for taxpayer information using their TIN, Registered Name, or Business Name.
+        </p>
+
+        <!-- Search Input Section -->
+        <div class="flex flex-col md:flex-row items-center gap-4 mb-8">
+            <input
+                type="text"
+                id="search-input"
+                placeholder="Enter TIN, Registered Name, or Business Name"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 shadow-sm"
+            >
+            <button
+                id="search-button"
+                class="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 shadow-md"
+            >
+                Search
+            </button>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="loading" class="text-center text-gray-500 hidden mb-8">
+            <div class="flex justify-center items-center">
+                <svg class="animate-spin h-5 w-5 mr-3 text-blue-500" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span>Loading data from Google Sheets...</span>
+            </div>
+        </div>
+
+        <!-- Results Display Section -->
+        <div id="results-container" class="mt-8 grid grid-cols-1 gap-6">
+            <!-- Results will be dynamically inserted here -->
+        </div>
+
+        <!-- No Results Message -->
+        <div id="no-results" class="text-center text-gray-500 hidden">
+            No taxpayers found matching your search.
+        </div>
+    </div>
+
+    <script>
+        // Use an IIFE (Immediately Invoked Function Expression) to avoid global scope pollution
+        (async function() {
+            // Get references to all the important DOM elements
+            const searchInput = document.getElementById('search-input');
+            const searchButton = document.getElementById('search-button');
+            const resultsContainer = document.getElementById('results-container');
+            const loadingIndicator = document.getElementById('loading');
+            const noResultsMessage = document.getElementById('no-results');
+
+            // The URL to the public CSV version of your Google Sheet
+            // This is the key to making this work without a server or complex API setup
+            const sheetUrl = 'https://docs.google.com/spreadsheets/d/e/1UFZEM_Tl-ZKiphUxJ4VHDMRYUFw8dw1NoIYPw-Y_RI8/pub?gid=701620711&single=true&output=csv';
+
+            let sheetData = []; // This will hold our parsed data
+
+            // Helper function to parse CSV text into a structured array of objects
+            function parseCSV(csvText) {
+                const lines = csvText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+                if (lines.length < 2) return []; // Need at least header and one data row
+
+                // Split the header and trim whitespace
+                const headers = lines[0].split(',').map(header => header.trim());
+                const data = [];
+
+                for (let i = 1; i < lines.length; i++) {
+                    const values = lines[i].split(',').map(value => value.trim());
+                    if (values.length === headers.length) {
+                        let obj = {};
+                        headers.forEach((header, index) => {
+                            obj[header] = values[index];
+                        });
+                        data.push(obj);
+                    }
+                }
+                return data;
+            }
+
+            // Function to fetch the data from the Google Sheet
+            async function fetchData() {
+                resultsContainer.innerHTML = ''; // Clear previous results
+                noResultsMessage.classList.add('hidden');
+                loadingIndicator.classList.remove('hidden');
+
+                try {
+                    const response = await fetch(sheetUrl);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    const csvText = await response.text();
+                    sheetData = parseCSV(csvText);
+                    loadingIndicator.classList.add('hidden');
+                } catch (error) {
+                    console.error('Could not fetch data from Google Sheet:', error);
+                    loadingIndicator.classList.add('hidden');
+                    resultsContainer.innerHTML = '<p class="text-center text-red-500">Failed to load data. Please try again later.</p>';
+                }
+            }
+
+            // Function to display the search results
+            function displayResults(results) {
+                resultsContainer.innerHTML = '';
+                if (results.length === 0) {
+                    noResultsMessage.classList.remove('hidden');
+                    return;
+                }
+                noResultsMessage.classList.add('hidden');
+
+                results.forEach(item => {
+                    // Create a result card for each item
+                    const resultCard = document.createElement('div');
+                    resultCard.className = 'bg-gray-50 p-6 rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-shadow duration-200';
+                    resultCard.innerHTML = `
+                        <p class="text-sm text-gray-500 mb-1">TIN: ${item['Taxpayer Identification Number']}</p>
+                        <h2 class="text-xl font-bold text-gray-800">${item['Registered Name']}</h2>
+                        <h3 class="text-lg text-gray-700 mb-3">${item['Registered Business Name']}</h3>
+                        <div class="mt-4">
+                            <a
+                                href="${item['Google Maps Link']}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="inline-flex items-center px-4 py-2 bg-green-500 text-white font-medium rounded-md hover:bg-green-600 transition-colors duration-200"
+                            >
+                                <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                                    <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path>
+                                </svg>
+                                View on Google Maps
+                            </a>
+                        </div>
+                    `;
+                    resultsContainer.appendChild(resultCard);
+                });
+            }
+
+            // Function to handle the search logic
+            function handleSearch() {
+                const query = searchInput.value.toLowerCase().trim();
+                if (!query) {
+                    // If the query is empty, show all results or a prompt
+                    displayResults([]);
+                    noResultsMessage.classList.remove('hidden');
+                    noResultsMessage.textContent = 'Please enter a search query.';
+                    return;
+                }
+
+                // Filter the data based on the search query
+                const filteredResults = sheetData.filter(item => {
+                    const tin = item['Taxpayer Identification Number']?.toLowerCase();
+                    const regName = item['Registered Name']?.toLowerCase();
+                    const busName = item['Registered Business Name']?.toLowerCase();
+                    
+                    // Use a simple partial match for better user experience
+                    return tin?.includes(query) || regName?.includes(query) || busName?.includes(query);
+                });
+
+                displayResults(filteredResults);
+            }
+
+            // Event listeners for the search button and input field
+            searchButton.addEventListener('click', handleSearch);
+            searchInput.addEventListener('keypress', function(event) {
+                // Trigger search on 'Enter' key press
+                if (event.key === 'Enter') {
+                    handleSearch();
+                }
+            });
+
+            // Initial data fetch when the page loads
+            await fetchData();
+        })();
+    </script>
+</body>
+</html>
